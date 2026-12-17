@@ -44,6 +44,20 @@ working directory, then moves the first service's `core/` to `./core` and
 repoints every service's `./core/...` imports at `../core/...`. Run it from the
 directory that should own the shared `core/`.
 
+### Documented fields are flattened
+
+A backend that documents a field of an enum or object type sends it as
+`{ allOf: [type], description }`, because OpenAPI 3.0 ignores the siblings of a
+`$ref`. In the generated `$` schemas such a field is the type itself with the
+field's description, so `schema.properties.x.enum` works for documented and
+undocumented fields alike (`flatten-all-of.mjs`).
+
+An `allOf` with more than one member stays as it is. The TypeScript types and the
+client code are not affected.
+
+Coming from 0.1.0: code that reads `.allOf[0].enum` must read `.enum` once the
+client is regenerated.
+
 ## Release
 
 Push a tag; the `publish` workflow builds and publishes to GitHub Packages:
