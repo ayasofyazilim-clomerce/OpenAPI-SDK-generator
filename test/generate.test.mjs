@@ -94,12 +94,36 @@ test("schemas are flat and cycles are valid stubs", () => {
 });
 
 test("the output type-checks and has no .js imports", () => {
-  // The smallest runtime with the shape that the actions need.
+  // The smallest runtime with the contract of README.md: `call` adds the client.
   fs.writeFileSync(
     path.join(root, "runtime.ts"),
-    `export type ActionInput<T> = Pick<T, Extract<keyof T, "body" | "path" | "query">>;
-export async function call<I, R>(fn: (options: I) => Promise<R>, input?: I): Promise<R> {
-  return fn(input as I);
+    `import { createClient, type Client } from "./api/client";
+
+export type ActionInput<T> = Pick<T, Extract<keyof T, "body" | "path" | "query">>;
+type Result = { data?: unknown; error?: unknown };
+type DataOf<R> = R extends { error: undefined; data: infer D } ? D : never;
+export async function call<I extends object, R extends Result>(
+  fn: (options: I & { client: Client }) => Promise<R>,
+  input?: ActionInput<I>,
+): Promise<DataOf<R> | undefined> {
+  const result = await fn({ ...input, client: createClient() } as I & { client: Client });
+  return result.data as DataOf<R> | undefined;
+}
+`,
+  );
+  fs.writeFileSync(
+    path.join(root, "usage.ts"),
+    `import { deleteApiMiniRolesById, getApiMiniRoles } from "./project/MiniService/role.gen";
+
+export async function usage(): Promise<string | undefined> {
+  const roles = await getApiMiniRoles({ query: { maxResultCount: 1 } });
+  // @ts-expect-error the types of the answer reach the caller
+  roles?.nothing;
+  // @ts-expect-error a browser must not choose the host
+  await getApiMiniRoles({ baseUrl: "https://other.example" });
+  // @ts-expect-error the id is required
+  await deleteApiMiniRolesById();
+  return roles?.items?.[0]?.name;
 }
 `,
   );
