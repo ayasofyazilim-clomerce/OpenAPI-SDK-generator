@@ -3,6 +3,7 @@ import { createClient, defaultPlugins } from "@hey-api/openapi-ts";
 import SwaggerParser from "@apidevtools/swagger-parser";
 import fs from "fs";
 import { centralizeCore, patchResponseBody } from "./core-postprocess.mjs";
+import { flattenSingleAllOf } from "./flatten-all-of.mjs";
 
 export function clean_URL(url) {
   return url.replace(/\/\//g, "/").replace(/:\//g, "://");
@@ -44,10 +45,17 @@ export async function generateApi({
     let temp_swagger = apiURL;
     console.log(`🎁 Dereferencing ${api.output} is from ${apiURL} done.`);
     temp_swagger = `temp_${api.output}_swagger.json`;
-    fs.writeFileSync(
-      temp_swagger,
+    // The `$` schemas come from this copy. Flatten them after the cycles are
+    // cut: on the dereferenced graph, merging would pull a parent into itself.
+    const swagger = JSON.parse(
       JSON.stringify(swaggerText, getCircularReplacer()),
     );
+    if (swagger.components?.schemas) {
+      swagger.components.schemas = flattenSingleAllOf(
+        swagger.components.schemas,
+      );
+    }
+    fs.writeFileSync(temp_swagger, JSON.stringify(swagger));
 
     const defaultClientOptions = {
       plugins: [
