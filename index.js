@@ -1,18 +1,16 @@
 import {
+  ABP_FRAMEWORK_TAGS,
   clean_URL,
   filterApiListByOutput,
   generateApi,
-  getCircularReplacer,
 } from "./generator.mjs";
 
-// Keep BOTH the default export and the named exports: consumers differ - one
-// repo imports the default, three import named bindings. Dropping either
-// shape silently breaks whichever repos rely on it.
+// Both the default and the named exports stay: consumers use either.
 export default {
+  ABP_FRAMEWORK_TAGS,
   clean_URL,
   filterApiListByOutput,
   generateApi,
-  getCircularReplacer,
 };
 
-export { clean_URL, filterApiListByOutput, generateApi, getCircularReplacer };
+export { ABP_FRAMEWORK_TAGS, clean_URL, filterApiListByOutput, generateApi };

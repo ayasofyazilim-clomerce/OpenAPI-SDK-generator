@@ -1,0 +1,97 @@
+{
+  "openapi": "3.0.4",
+  "info": { "title": "Mini", "version": "v1" },
+  "security": [{ "oauth2": [] }],
+  "paths": {
+    "/api/mini/roles": {
+      "get": {
+        "tags": ["Role"],
+        "parameters": [
+          { "name": "Filter", "in": "query", "schema": { "type": "string" } },
+          { "name": "MaxResultCount", "in": "query", "schema": { "type": "integer", "format": "int32" } },
+          { "name": "X-Trace", "in": "header", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PagedRoles" } } }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Role"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/Acme.Shop.MiniService.RoleCreateDto" } }
+          }
+        },
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/api/mini/roles/{id}": {
+      "delete": {
+        "tags": ["Role"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "204": { "description": "No Content" } }
+      }
+    },
+    "/api/mini/tree-nodes/{id}": {
+      "get": {
+        "tags": ["TreeNode"],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Acme.Shop.MiniService.NodeDto" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/abp/api-definition": {
+      "get": { "tags": ["AbpApiDefinition"], "responses": { "200": { "description": "OK" } } }
+    }
+  },
+  "components": {
+    "securitySchemes": { "oauth2": { "type": "http", "scheme": "bearer" } },
+    "schemas": {
+      "PagedRoles": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Acme.Shop.MiniService.RoleCreateDto" }
+          }
+        }
+      },
+      "Acme.Shop.MiniService.RoleKind": { "enum": [1, 2], "type": "integer", "format": "int32" },
+      "Acme.Shop.MiniService.RoleCreateDto": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "kind": {
+            "allOf": [{ "$ref": "#/components/schemas/Acme.Shop.MiniService.RoleKind" }],
+            "description": "The kind of the role."
+          }
+        }
+      },
+      "Acme.Shop.MiniService.NodeDto": {
+        "type": "object",
+        "properties": {
+          "children": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Acme.Shop.MiniService.NodeDto" }
+          },
+          "parent": {
+            "allOf": [{ "$ref": "#/components/schemas/Acme.Shop.MiniService.NodeDto" }],
+            "description": "The parent."
+          }
+        }
+      }
+    }
+  }
+}

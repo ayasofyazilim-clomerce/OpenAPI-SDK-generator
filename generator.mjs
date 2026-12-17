@@ -1,124 +1,128 @@
-#! /usr/bin/env node
-import { createClient, defaultPlugins } from "@hey-api/openapi-ts";
+import { createClient } from "@hey-api/openapi-ts";
 import SwaggerParser from "@apidevtools/swagger-parser";
-import fs from "fs";
-import { centralizeCore, patchResponseBody } from "./core-postprocess.mjs";
-import { flattenSingleAllOf } from "./flatten-all-of.mjs";
+import fs from "node:fs";
+import path from "node:path";
+import {
+  groupByTag,
+  parseSdkFunctions,
+  renderActionsFile,
+} from "./lib/actions.mjs";
+import { centralizeClientBundle } from "./lib/client-bundle.mjs";
+import { renderSchemasFile } from "./lib/schemas.mjs";
+import { camelCaseQueryNames, stripNamespace } from "./lib/spec.mjs";
+
+/**
+ * Tags that every ABP service repeats. No screen calls them per service, and an
+ * action for each copy would only expose more endpoints.
+ */
+export const ABP_FRAMEWORK_TAGS = [
+  "AbpApiDefinition",
+  "AbpApplicationConfiguration",
+  "AbpApplicationLocalization",
+];
 
 export function clean_URL(url) {
   return url.replace(/\/\//g, "/").replace(/:\//g, "://");
 }
 
-export function getCircularReplacer() {
-  const ancestors = [];
-  return function (key, value) {
-    if (typeof value !== "object" || value === null) {
-      return value;
-    }
-    // `this` is the object that value is contained in,
-    // i.e., its direct parent.
-    while (ancestors.length > 0 && ancestors.at(-1) !== this) {
-      ancestors.pop();
-    }
-    if (ancestors.includes(value)) {
-      return "[Circular]";
-    }
-    ancestors.push(value);
-    return value;
-  };
+async function readSpec(api, base_url, webgateway_port) {
+  if (api.inputFile) return JSON.parse(fs.readFileSync(api.inputFile, "utf8"));
+  const url = clean_URL(
+    `${base_url + (api.port || webgateway_port)}/${api.input}/swagger/v1/swagger.json`,
+  );
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`sdk-generator: ${url} answered HTTP ${response.status}.`);
+  }
+  return response.json();
 }
 
+/**
+ * Generates a typed client for each service in `api_list` and, with `actions`,
+ * one `"use server"` file per OpenAPI tag. README.md describes the options.
+ */
 export async function generateApi({
   api_list,
   base_url,
-  webgateway_port,
-  clientOptions
+  webgateway_port = "",
+  outDir = ".",
+  namespace,
+  actions,
 }) {
-  let coreCentralized = false;
   for (const api of api_list) {
-    console.log(`✨ Processing ${api.output}...`);
-    const port = api?.port ? api.port : webgateway_port;
-    const apiURL = clean_URL(
-      `${base_url + port}/${api.input}` + "/swagger/v1/swagger.json",
+    const service = `${api.output}Service`;
+    const serviceDir = path.join(outDir, service);
+    const spec = stripNamespace(
+      camelCaseQueryNames(await readSpec(api, base_url, webgateway_port)),
+      namespace,
     );
-    const swaggerText = await SwaggerParser.dereference(apiURL);
-    let temp_swagger = apiURL;
-    console.log(`🎁 Dereferencing ${api.output} is from ${apiURL} done.`);
-    temp_swagger = `temp_${api.output}_swagger.json`;
-    // The `$` schemas come from this copy. Flatten them after the cycles are
-    // cut: on the dereferenced graph, merging would pull a parent into itself.
-    const swagger = JSON.parse(
-      JSON.stringify(swaggerText, getCircularReplacer()),
-    );
-    if (swagger.components?.schemas) {
-      swagger.components.schemas = flattenSingleAllOf(
-        swagger.components.schemas,
-      );
-    }
-    fs.writeFileSync(temp_swagger, JSON.stringify(swagger));
 
-    const defaultClientOptions = {
-      plugins: [
-        ...defaultPlugins,
-        {
-          name: '@hey-api/schemas',
-          nameBuilder: (name) => `$${name}`
-        },
-        { name: "@hey-api/typescript" }
-      ],
-      name: api.output + "ServiceClient",
-      client: {
-        name: "legacy/fetch",
-        bundle: true
+    fs.rmSync(serviceDir, { recursive: true, force: true });
+    // The references stay in place, so types keep their names and a recursive
+    // type stays recursive.
+    await createClient({
+      input: structuredClone(spec),
+      logs: { level: "warn" },
+      output: {
+        path: serviceDir,
+        // The default, ".js", passes tsc and fails the Next.js build.
+        module: { extension: "" },
+        // Otherwise any tsconfig.json in a parent folder changes the output.
+        tsConfigPath: null,
       },
-      experimentalParser: true,
-    }
+      plugins: [
+        "@hey-api/client-fetch",
+        // Keeps `Volo_Abp_Identity_UserDto` from becoming `VoloAbpIdentityUserDto`.
+        { name: "@hey-api/typescript", definitions: { case: "preserve" } },
+        { name: "@hey-api/sdk" },
+      ],
+    });
 
-    //schemas
-    await createClient({
-      ...defaultClientOptions,
-      input: temp_swagger,
-      output: api.output + "Service",
-      ...clientOptions,
-      exportCore: true
-    });
-    //types
-    await createClient({
-      ...defaultClientOptions,
-      input: apiURL,
-      output: api.output + "Service_Temp",
-      ...clientOptions,
-      exportCore: false
-    });
-    fs.unlinkSync(temp_swagger);
-    fs.copyFileSync(`${api.output}Service_Temp/types.gen.ts`, `${api.output}Service/types.gen.ts`)
-    fs.rmSync(`${api.output}Service_Temp`, { recursive: true, force: true });
+    const { components } = await SwaggerParser.dereference(
+      structuredClone(spec),
+    );
     fs.writeFileSync(
-      `${api.output}Service/index.ts`,
-      `\nexport * from './schemas.gen.ts';\nexport * from './types.gen.ts';`,
-      { flag: "a" },
+      path.join(serviceDir, "schemas.gen.ts"),
+      renderSchemasFile(components?.schemas ?? {}),
     );
-
-    // Keep one shared core folder and repoint this service's imports at it.
-    coreCentralized = centralizeCore(`${api.output}Service`, coreCentralized);
-
-    console.log(`✅ Generating ${api.output} is done.`);
-  }
-
-  // A run with services but no emitted core means the client shape changed
-  // under us. Fail loudly: the patch this skips is the whole point, and its
-  // absence is otherwise invisible until a download arrives corrupted.
-  if (api_list.length > 0 && !coreCentralized) {
-    throw new Error(
-      "sdk-generator: no core/ runtime was generated, so the binary-response " +
-        "patch was NOT applied. The legacy client shape changed - see README.md.",
+    // Types and schemas only, so a client component can import them. The SDK
+    // functions are server code and are imported from `sdk.gen`.
+    fs.writeFileSync(
+      path.join(serviceDir, "index.ts"),
+      `export * from "./types.gen";\nexport * from "./schemas.gen";\n`,
     );
+    centralizeClientBundle(outDir, serviceDir);
+
+    if (actions) writeActions({ api, service, serviceDir, spec, actions });
+    console.log(`✅ ${service}`);
   }
-  // Applied once, to the single shared core, after every service has donated
-  // or dropped its copy. Throws if hey-api's template moved - a loud failure
-  // here is the whole point, since the symptom otherwise is a corrupt download.
-  if (coreCentralized) {
-    patchResponseBody();
+}
+
+function writeActions({ api, service, serviceDir, spec, actions }) {
+  const groups = groupByTag(
+    parseSdkFunctions(
+      fs.readFileSync(path.join(serviceDir, "sdk.gen.ts"), "utf8"),
+    ),
+    spec,
+    actions.skipTags ?? ABP_FRAMEWORK_TAGS,
+  );
+  const dir = path.join(api.actionsDir ?? actions.outDir, service);
+  fs.mkdirSync(dir, { recursive: true });
+  // A tag that left the spec must not leave its actions behind. Hand-written
+  // files in the same folder stay.
+  for (const file of fs.readdirSync(dir)) {
+    if (file.endsWith(".gen.ts")) fs.rmSync(path.join(dir, file));
+  }
+  for (const [tag, functions] of groups) {
+    fs.writeFileSync(
+      path.join(dir, `${tag}.gen.ts`),
+      renderActionsFile({
+        functions,
+        runtimeImport: actions.runtimeImport,
+        sdkImport: actions.sdkImport(service),
+        typesImport: actions.typesImport(service),
+      }),
+    );
   }
 }
 
