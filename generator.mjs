@@ -6,6 +6,7 @@ import {
   groupByTag,
   parseSdkFunctions,
   renderActionsFile,
+  tagFileName,
 } from "./lib/actions.mjs";
 import { centralizeClientBundle } from "./lib/client-bundle.mjs";
 import { renderSchemasFile } from "./lib/schemas.mjs";
@@ -99,13 +100,19 @@ export async function generateApi({
 }
 
 function writeActions({ api, service, serviceDir, spec, actions }) {
+  const skipTags = actions.skipTags ?? ABP_FRAMEWORK_TAGS;
   const groups = groupByTag(
     parseSdkFunctions(
       fs.readFileSync(path.join(serviceDir, "sdk.gen.ts"), "utf8"),
     ),
     spec,
-    actions.skipTags ?? ABP_FRAMEWORK_TAGS,
+    (tag) => (api.tags ? api.tags.includes(tag) : !skipTags.includes(tag)),
   );
+  for (const tag of api.tags ?? []) {
+    if (!groups.has(tagFileName(tag))) {
+      throw new Error(`sdk-generator: ${service} has no tag "${tag}".`);
+    }
+  }
   const dir = path.join(api.actionsDir ?? actions.outDir, service);
   fs.mkdirSync(dir, { recursive: true });
   // A tag that left the spec must not leave its actions behind. Hand-written
@@ -118,6 +125,7 @@ function writeActions({ api, service, serviceDir, spec, actions }) {
       path.join(dir, `${tag}.gen.ts`),
       renderActionsFile({
         functions,
+        service,
         runtimeImport: actions.runtimeImport,
         sdkImport: actions.sdkImport(service),
         typesImport: actions.typesImport(service),

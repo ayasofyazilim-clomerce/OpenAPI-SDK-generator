@@ -90,7 +90,7 @@ test("tag file names", () => {
   assert.equal(tagFileName(""), "default");
 });
 
-test("functions are grouped by tag, and skipped tags are left out", () => {
+test("functions are grouped by tag, and excluded tags are left out", () => {
   const spec = {
     paths: {
       "/a": {
@@ -109,7 +109,7 @@ test("functions are grouped by tag, and skipped tags are left out", () => {
   };
   const fn = (name, method, url) => ({ name, method, url });
   const functions = [fn("a", "get", "/a"), fn("b", "post", "/a"), fn("c", "get", "/b")];
-  const groups = groupByTag(functions, spec, ["Two"]);
+  const groups = groupByTag(functions, spec, (tag) => tag !== "Two");
   assert.deepEqual([...groups].map(([tag, fns]) => [tag, fns.map((f) => f.name)]), [["one", ["a", "c"]]]);
   assert.deepEqual(groups.get("one").map((f) => f.queryNames), [["shared", "filter"], []]);
   assert.throws(() => groupByTag([fn("d", "put", "/a")], spec), /d \(put \/a\) is not in the spec/);

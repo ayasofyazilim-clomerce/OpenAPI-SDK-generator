@@ -56,15 +56,32 @@ test("actions go to the service's own folder, one file per tag, without the ABP 
   assert.deepEqual(fs.readdirSync(path.join(root, "core-actions")), ["OtherService"]);
 });
 
+test("a service can list the tags that get actions", async () => {
+  const run = (tags) =>
+    generateApi({
+      api_list: [{ inputFile: fixture, output: "Mini", tags }],
+      outDir: path.join(root, "some", "api"),
+      actions: {
+        outDir: path.join(root, "some", "actions"),
+        runtimeImport: "../../../runtime",
+        sdkImport: (service) => `../../api/${service}/sdk.gen`,
+        typesImport: (service) => `../../api/${service}`,
+      },
+    });
+  await run(["TreeNode"]);
+  assert.deepEqual(fs.readdirSync(path.join(root, "some", "actions", "MiniService")), ["tree-node.gen.ts"]);
+  await assert.rejects(run(["Rolle"]), /MiniService has no tag "Rolle"/);
+});
+
 test("an action passes its input to the runtime", () => {
   const source = read("project", "MiniService", "role.gen.ts");
   assert.ok(source.startsWith(`"use server";\n`));
   assert.match(
     source,
-    /export async function deleteApiMiniRolesById\(\n  input: ActionInput<DeleteApiMiniRolesByIdData>\n\) \{\n  return call\(sdk\.deleteApiMiniRolesById<false>, input, \[\]\);\n\}/,
+    /export async function deleteApiMiniRolesById\(\n  input: ActionInput<DeleteApiMiniRolesByIdData>\n\) \{\n  return call\(sdk\.deleteApiMiniRolesById<false>, input, \{"service":"MiniService","query":\[\]\}\);\n\}/,
   );
   assert.match(source, /input\?: ActionInput<GetApiMiniRolesData>/);
-  assert.ok(source.includes(`sdk.getApiMiniRoles<false>, input, ["filter","maxResultCount"])`));
+  assert.ok(source.includes(`sdk.getApiMiniRoles<false>, input, {"service":"MiniService","query":["filter","maxResultCount"]})`));
 });
 
 test("types have the short names and camelCase query names", () => {
@@ -106,10 +123,10 @@ type DataOf<R> = R extends { error: undefined; data: infer D } ? D : never;
 export async function call<I extends object, R extends Result>(
   fn: (options: I & { client: Client }) => Promise<R>,
   input: ActionInput<I> | undefined,
-  queryNames: readonly string[],
+  endpoint: { service: string; query: readonly string[] },
 ): Promise<DataOf<R> | undefined> {
   const values = (input as { query?: Record<string, unknown> } | undefined)?.query ?? {};
-  const query = Object.fromEntries(queryNames.map((name) => [name, values[name]]));
+  const query = Object.fromEntries(endpoint.query.map((name) => [name, values[name]]));
   const result = await fn({ ...input, query, client: createClient() } as unknown as I & { client: Client });
   return result.data as DataOf<R> | undefined;
 }

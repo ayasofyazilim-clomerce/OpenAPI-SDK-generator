@@ -49,7 +49,7 @@ await SDKGenerator.generateApi({
 
 | Option | |
 | --- | --- |
-| `api_list` | The services: `input` is the path before `/swagger/v1/swagger.json`, `output` the name before `Service`. Optional: `port`, `actionsDir` (another folder for this service's actions) and `inputFile` (a local document instead of the gateway) |
+| `api_list` | The services: `input` is the path before `/swagger/v1/swagger.json`, `output` the name before `Service`. Optional: `port`, `tags` (only these tags get actions), `actionsDir` (another folder for this service's actions) and `inputFile` (a local document instead of the gateway) |
 | `base_url`, `webgateway_port` | The gateway |
 | `outDir` | Where the clients go. Default: the working directory |
 | `namespace` | The product's root namespace. It is dropped from the schema names |
@@ -76,7 +76,7 @@ actions folder. Other files in the actions folder stay.
 export async function getApiIdentityRoles(
   input?: ActionInput<GetApiIdentityRolesData>
 ) {
-  return call(sdk.getApiIdentityRoles<false>, input, ["filter", "maxResultCount"]);
+  return call(sdk.getApiIdentityRoles<false>, input, { service: "IdentityService", query: ["filter", "maxResultCount"] });
 }
 ```
 
