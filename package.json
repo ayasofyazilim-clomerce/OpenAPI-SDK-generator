@@ -1,6 +1,6 @@
 {
   "name": "@ayasofyazilim-clomerce/sdk-generator",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "OpenAPI SDK Generator",
   "publishConfig": {
     "registry": "https://npm.pkg.github.com"
@@ -8,12 +8,15 @@
   "scripts": {
     "test": "node --test"
   },
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "author": "",
   "license": "MIT",
   "dependencies": {
     "@apidevtools/swagger-parser": "13.0.0",
-    "@hey-api/openapi-ts": "0.60.1",
-    "typescript": "^5.4.5"
+    "@hey-api/openapi-ts": "0.99.0",
+    "typescript": "^5.5.3"
   },
   "repository": {
     "type": "git",

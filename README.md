@@ -1,8 +1,8 @@
 # @ayasofyazilim-clomerce/sdk-generator
 
-Generates TypeScript API clients from the ABP gateway's OpenAPI documents, and
-keeps a single shared `core/` runtime per generation root instead of one copy
-per service.
+Generates typed TypeScript clients from the OpenAPI documents of an ABP gateway,
+and one `"use server"` file per OpenAPI tag, so an app does not write a server
+action by hand for each endpoint.
 
 ## Install
 
@@ -20,13 +20,15 @@ Authentication belongs in your own `~/.npmrc`, never in the repo:
 ```
 
 ```bash
-pnpm add -D @ayasofyazilim-clomerce/sdk-generator
+pnpm add -D --save-exact @ayasofyazilim-clomerce/sdk-generator
 ```
+
+It needs Node.js 22.18 or newer.
 
 ## Use
 
 This package is a library. Each consuming repo keeps its own small `index.mjs`
-CLI next to its `API_LIST.json`, because that list is repo-specific:
+next to its `API_LIST.json`, because that list is repo-specific:
 
 ```js
 import SDKGenerator from "@ayasofyazilim-clomerce/sdk-generator";
@@ -35,68 +37,112 @@ import API_LIST from "./API_LIST.json" with { type: "json" };
 await SDKGenerator.generateApi({
   api_list: API_LIST,
   base_url: "https://dev-api.example.com",
-  webgateway_port: "",
+  namespace: "Acme.Shop",
+  actions: {
+    outDir: "../actions/core",
+    runtimeImport: "@repo/core-api/runtime",
+    sdkImport: (service) => `@repo/core-api/${service}/sdk.gen`,
+    typesImport: (service) => `@repo/core-api/${service}`,
+  },
 });
 ```
 
-`generateApi` writes each service to `<Output>Service/` relative to the current
-working directory, then moves the first service's `core/` to `./core` and
-repoints every service's `./core/...` imports at `../core/...`. Run it from the
-directory that should own the shared `core/`.
+| Option | |
+| --- | --- |
+| `api_list` | The services: `input` is the path before `/swagger/v1/swagger.json`, `output` the name before `Service`. Optional: `port`, `actionsDir` (another folder for this service's actions) and `inputFile` (a local document instead of the gateway) |
+| `base_url`, `webgateway_port` | The gateway |
+| `outDir` | Where the clients go. Default: the working directory |
+| `namespace` | The product's root namespace. It is dropped from the schema names |
+| `actions` | Where the server actions go and what they import. Without it, only the clients are written. `skipTags` replaces the default list of skipped tags |
 
-### Documented fields are flattened
+## Output
 
-A backend that documents a field of an enum or object type sends it as
-`{ allOf: [type], description }`, because OpenAPI 3.0 ignores the siblings of a
-`$ref`. In the generated `$` schemas such a field is the type itself with the
-field's description, so `schema.properties.x.enum` works for documented and
-undocumented fields alike (`flatten-all-of.mjs`).
+```
+<outDir>/client, core                one shared fetch client
+<outDir>/<Service>/types.gen.ts      types
+<outDir>/<Service>/schemas.gen.ts    $ schemas, for forms and grids
+<outDir>/<Service>/sdk.gen.ts        one function per endpoint
+<outDir>/<Service>/client.gen.ts     the client that sdk.gen.ts falls back to
+<outDir>/<Service>/index.ts          exports the types and the schemas
+<actions.outDir>/<Service>/<tag>.gen.ts
+```
 
-An `allOf` with more than one member stays as it is. The TypeScript types and the
-client code are not affected.
+Every run replaces the folder of a service, and the `*.gen.ts` files in its
+actions folder. Other files in the actions folder stay.
 
-Coming from 0.1.0: code that reads `.allOf[0].enum` must read `.enum` once the
-client is regenerated.
+### Server actions
+
+```ts
+export async function getApiIdentityRoles(
+  input?: ActionInput<GetApiIdentityRolesData>
+) {
+  return call(sdk.getApiIdentityRoles<false>, input);
+}
+```
+
+The app owns `call` and `ActionInput` (`runtimeImport`). `call` builds the client
+with the session, turns errors into an answer and writes the log.
+
+**The arguments of a server action come from the browser.** `call` must pass on
+only `body`, `path` and `query`. Otherwise a caller can set `baseUrl` and have
+the user's token sent to another host.
+
+The tags that every ABP service repeats (`AbpApiDefinition`,
+`AbpApplicationConfiguration`, `AbpApplicationLocalization`) get no actions.
+Their functions are still in `sdk.gen.ts`.
+
+### Names without the product's namespace
+
+Every product has the same base services under another root namespace. With
+`namespace: "Acme.Shop"`, `Acme.Shop.IdentityService.UserDto` becomes
+`IdentityService_UserDto`, so shared code compiles against the clients of any
+product. The run stops when two schemas would get the same name.
+
+### Query names are camelCase
+
+ABP documents `MaxResultCount` and binds it without regard to case. The types say
+`maxResultCount`, as pages and grids write it in the URL.
+
+### The `$` schemas are written out
+
+Forms and grids read `properties` directly, so references are resolved.
+
+- A schema that contains itself gets `{ type: "object" }` for the inner one.
+- A documented enum or object field arrives as `{ allOf: [type], description }`,
+  because OpenAPI 3.0 ignores the siblings of a `$ref`. It becomes the type
+  itself with the field's description. An `allOf` with more than one member
+  stays as it is.
+
+## Coming from 0.1.x
+
+0.1.x generated one class per service on hey-api's legacy client. 0.2.0 is
+another client, not a drop-in update:
+
+| 0.1.x | 0.2.0 |
+| --- | --- |
+| `new IdentityServiceClient({ TOKEN, BASE })` | a client from `client/`, passed as an option |
+| `client.role.getApiIdentityRoles({ filter })` | `getApiIdentityRoles({ client, query: { filter } })` |
+| `{ id, requestBody }` | `{ path: { id }, body }` |
+| the answer, or a thrown `ApiError` | `{ data, error, request, response }` |
+| `"[Circular]"` in a `$` schema | `{ type: "object" }` |
+
+Generate 0.2.0 into another folder and move one service at a time.
 
 ## Release
 
-Push a tag; the `publish` workflow builds and publishes to GitHub Packages:
+Push a tag on the merge commit; the `publish` workflow tests and publishes to
+GitHub Packages. The tag must match the version in `package.json`:
 
 ```bash
-npm version minor
-git push --follow-tags
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
-## Why `@hey-api/openapi-ts` is pinned to 0.60.1
+## Pinned versions
 
-The generated client uses hey-api's `legacy/fetch` client, which emits the
-`core/` runtime this package post-processes.
-
-| Version | Legacy client |
-| --- | --- |
-| 0.60.1 | present — pinned here |
-| 0.86.0 | present — the last version that ships it |
-| 0.87.0 | **removed** |
-
-Anything from 0.87.0 onward cannot generate this client shape at all. Do not
-widen the pin to a caret range.
-
-The legacy client's `getResponseBody` discards the body of any 2xx response
-whose `Content-Type` is outside its four branches — including
-`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, so `.xlsx`
-downloads arrive as the literal string `undefined`. That bug is identical in
-every version from 0.60.1 to 0.86.0 and was never fixed upstream, so
-`patchResponseBody()` in `core-postprocess.mjs` fixes it on the generated
-output. It throws if hey-api's template shifts under it — if generation starts
-failing there, re-check the patch rather than deleting it.
-
-## Why `@apidevtools/swagger-parser` is pinned to 13.0.0
-
-The bug that prompted this pin was narrower than a version range. `10.1.0` — the
-exact version this repo's previous lockfile installed — is the only release in
-the 10.x-12.x line whose supported-version list omits OpenAPI `3.0.4`, which the
-gateway now serves. Generation failed there with `Unsupported OpenAPI version:
-3.0.4` before hey-api was reached. `10.1.1` onward already accept it.
-
-Pinning exactly, rather than widening the range, is what stops a stale lockfile
-from reintroducing that one bad build.
+- **`@hey-api/openapi-ts` 0.99.0.** `lib/actions.mjs` reads the generated
+  `sdk.gen.ts`, and `lib/client-bundle.mjs` expects its folders. Both stop the
+  run when the output has another shape, so run `npm test` after a bump.
+- **`@apidevtools/swagger-parser` 13.0.0.** `10.1.0` does not know OpenAPI
+  `3.0.4`, which the gateway serves. The exact pin keeps a stale lockfile from
+  bringing it back.

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { flattenSingleAllOf } from "../flatten-all-of.mjs";
+import { flattenSingleAllOf } from "../lib/flatten-all-of.mjs";
 
 const STATE = { enum: [1, 2], type: "integer", description: "The state.", format: "int32" };
 

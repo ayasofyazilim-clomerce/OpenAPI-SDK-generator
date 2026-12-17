@@ -21,8 +21,8 @@ jobs:
 
       - run: npm ci
 
-      # The post-processor is the only hand-written logic in this package and
-      # the thing a hey-api change would break, so it gates every publish.
+      # The tests generate a small service and type-check it. A hey-api change
+      # would break them, so they gate every publish.
       - run: npm test
 
       - name: Tag must match package.json version
