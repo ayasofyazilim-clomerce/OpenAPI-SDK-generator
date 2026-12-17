@@ -112,8 +112,11 @@ Forms and grids read `properties` directly, so references are resolved.
 - A schema that contains itself gets `{ type: "object" }` for the inner one.
 - A documented enum or object field arrives as `{ allOf: [type], description }`,
   because OpenAPI 3.0 ignores the siblings of a `$ref`. It becomes the type
-  itself with the field's description. An `allOf` with more than one member
+  itself. An `allOf` with more than one member
   stays as it is.
+- The `description` keyword is left out. It is the backend's API documentation,
+  in one language, and forms would show it as help text. It stays in
+  `types.gen.ts`, as comments.
 
 ## Coming from 0.1.x
 

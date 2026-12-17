@@ -103,11 +103,10 @@ test("schemas are flat and cycles are valid stubs", () => {
     enum: [1, 2],
     type: "integer",
     format: "int32",
-    description: "The kind of the role.",
   });
   assert.deepEqual(schemas.$MiniService_NodeDto.properties, {
     children: { type: "array", items: { type: "object" } },
-    parent: { type: "object", description: "The parent." },
+    parent: { type: "object" },
   });
 });
 

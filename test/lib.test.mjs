@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { groupByTag, parseSdkFunctions, tagFileName } from "../lib/actions.mjs";
 import { rewriteBundleImports } from "../lib/client-bundle.mjs";
-import { cutCycles, renderSchemasFile, schemaConstName } from "../lib/schemas.mjs";
+import { cutCycles, renderSchemasFile, schemaConstName, withoutDescriptions } from "../lib/schemas.mjs";
 import { camelCaseQueryNames, stripNamespace } from "../lib/spec.mjs";
 
 test("query names become camelCase, other parameters and the input stay", () => {
@@ -75,9 +75,29 @@ test("a schema inside itself becomes a valid stub, a shared one is kept", () => 
   assert.deepEqual(cutCycles({ a: shared, b: [shared] }), { a: shared, b: [shared] });
 });
 
+test("the documentation is removed, a field named description is not", () => {
+  const schema = {
+    description: "A type.",
+    properties: {
+      description: { type: "string", description: "The text." },
+      tags: { items: { description: "A tag.", properties: { properties: { description: "Odd name." } } } },
+      settings: { default: { description: "data" }, additionalProperties: { description: "A value." } },
+    },
+    oneOf: [{ description: "One." }],
+  };
+  assert.deepEqual(withoutDescriptions(schema), {
+    properties: {
+      description: { type: "string" },
+      tags: { items: { properties: { properties: {} } } },
+      settings: { default: { description: "data" }, additionalProperties: {} },
+    },
+    oneOf: [{}],
+  });
+});
+
 test("schemas are rendered as constants and flattened", () => {
-  const source = renderSchemasFile({ "A.B": { allOf: [{ type: "string" }], description: "x" } });
-  assert.match(source, /export const \$A_B = \{\n  "type": "string",\n  "description": "x"\n\} as const;/);
+  const source = renderSchemasFile({ "A.B": { allOf: [{ type: "string" }], description: "x", nullable: true } });
+  assert.match(source, /export const \$A_B = \{\n  "type": "string",\n  "nullable": true\n\} as const;/);
 });
 
 test("an SDK function that is not recognised stops the run", () => {
