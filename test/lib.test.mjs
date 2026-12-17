@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { groupByTag, parseSdkFunctions, tagFileName } from "../lib/actions.mjs";
 import { rewriteBundleImports } from "../lib/client-bundle.mjs";
-import { cutCycles, renderSchemasFile, schemaConstName } from "../lib/schemas.mjs";
+import { cutCycles, renderSchemasFile, schemaConstName, withoutDescriptions } from "../lib/schemas.mjs";
 import { camelCaseQueryNames, stripNamespace } from "../lib/spec.mjs";
 
 test("query names become camelCase, other parameters and the input stay", () => {
@@ -29,6 +29,11 @@ test("query names become camelCase, other parameters and the input stay", () => 
   assert.deepEqual(item.parameters.map((p) => p.name), ["X-Trace", "sorting"]);
   assert.deepEqual(item.get.parameters.map((p) => p.name), ["maxResultCount", "input.skipCount", "Id"]);
   assert.deepEqual(spec, before);
+});
+
+test("a shared parameter stops the run, because its name would not change", () => {
+  const spec = { paths: { "/a": { get: { parameters: [{ $ref: "#/components/parameters/Filter" }] } } } };
+  assert.throws(() => camelCaseQueryNames(spec), /shared parameters are not supported/);
 });
 
 test("the product's namespace leaves names and references", () => {
@@ -70,9 +75,29 @@ test("a schema inside itself becomes a valid stub, a shared one is kept", () => 
   assert.deepEqual(cutCycles({ a: shared, b: [shared] }), { a: shared, b: [shared] });
 });
 
+test("the documentation is removed, a field named description is not", () => {
+  const schema = {
+    description: "A type.",
+    properties: {
+      description: { type: "string", description: "The text." },
+      tags: { items: { description: "A tag.", properties: { properties: { description: "Odd name." } } } },
+      settings: { default: { description: "data" }, additionalProperties: { description: "A value." } },
+    },
+    oneOf: [{ description: "One." }],
+  };
+  assert.deepEqual(withoutDescriptions(schema), {
+    properties: {
+      description: { type: "string" },
+      tags: { items: { properties: { properties: {} } } },
+      settings: { default: { description: "data" }, additionalProperties: {} },
+    },
+    oneOf: [{}],
+  });
+});
+
 test("schemas are rendered as constants and flattened", () => {
-  const source = renderSchemasFile({ "A.B": { allOf: [{ type: "string" }], description: "x" } });
-  assert.match(source, /export const \$A_B = \{\n  "type": "string",\n  "description": "x"\n\} as const;/);
+  const source = renderSchemasFile({ "A.B": { allOf: [{ type: "string" }], description: "x", nullable: true } });
+  assert.match(source, /export const \$A_B = \{\n  "type": "string",\n  "nullable": true\n\} as const;/);
 });
 
 test("an SDK function that is not recognised stops the run", () => {
@@ -85,17 +110,28 @@ test("tag file names", () => {
   assert.equal(tagFileName(""), "default");
 });
 
-test("functions are grouped by tag, and skipped tags are left out", () => {
+test("functions are grouped by tag, and excluded tags are left out", () => {
   const spec = {
     paths: {
-      "/a": { get: { tags: ["One"] }, post: { tags: ["Two"] } },
+      "/a": {
+        parameters: [{ name: "shared", in: "query" }],
+        get: {
+          tags: ["One"],
+          parameters: [
+            { name: "filter", in: "query" },
+            { name: "X-Trace", in: "header" },
+          ],
+        },
+        post: { tags: ["Two"] },
+      },
       "/b": { get: { tags: ["One"] } },
     },
   };
   const fn = (name, method, url) => ({ name, method, url });
   const functions = [fn("a", "get", "/a"), fn("b", "post", "/a"), fn("c", "get", "/b")];
-  const groups = groupByTag(functions, spec, ["Two"]);
+  const groups = groupByTag(functions, spec, (tag) => tag !== "Two");
   assert.deepEqual([...groups].map(([tag, fns]) => [tag, fns.map((f) => f.name)]), [["one", ["a", "c"]]]);
+  assert.deepEqual(groups.get("one").map((f) => f.queryNames), [["shared", "filter"], []]);
   assert.throws(() => groupByTag([fn("d", "put", "/a")], spec), /d \(put \/a\) is not in the spec/);
 });
 

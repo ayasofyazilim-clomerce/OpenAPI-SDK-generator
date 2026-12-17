@@ -49,7 +49,7 @@ await SDKGenerator.generateApi({
 
 | Option | |
 | --- | --- |
-| `api_list` | The services: `input` is the path before `/swagger/v1/swagger.json`, `output` the name before `Service`. Optional: `port`, `actionsDir` (another folder for this service's actions) and `inputFile` (a local document instead of the gateway) |
+| `api_list` | The services: `input` is the path before `/swagger/v1/swagger.json`, `output` the name before `Service`. Optional: `port`, `tags` (only these tags get actions), `actionsDir` (another folder for this service's actions) and `inputFile` (a local document instead of the gateway) |
 | `base_url`, `webgateway_port` | The gateway |
 | `outDir` | Where the clients go. Default: the working directory |
 | `namespace` | The product's root namespace. It is dropped from the schema names |
@@ -76,7 +76,7 @@ actions folder. Other files in the actions folder stay.
 export async function getApiIdentityRoles(
   input?: ActionInput<GetApiIdentityRolesData>
 ) {
-  return call(sdk.getApiIdentityRoles<false>, input);
+  return call(sdk.getApiIdentityRoles<false>, input, { service: "IdentityService", query: ["filter", "maxResultCount"] });
 }
 ```
 
@@ -85,7 +85,9 @@ with the session, turns errors into an answer and writes the log.
 
 **The arguments of a server action come from the browser.** `call` must pass on
 only `body`, `path` and `query`. Otherwise a caller can set `baseUrl` and have
-the user's token sent to another host.
+the user's token sent to another host. Of `query`, it must pass on only the names
+in the third argument, the parameters that the endpoint documents: a page hands
+over everything that is in the address bar.
 
 The tags that every ABP service repeats (`AbpApiDefinition`,
 `AbpApplicationConfiguration`, `AbpApplicationLocalization`) get no actions.
@@ -110,8 +112,11 @@ Forms and grids read `properties` directly, so references are resolved.
 - A schema that contains itself gets `{ type: "object" }` for the inner one.
 - A documented enum or object field arrives as `{ allOf: [type], description }`,
   because OpenAPI 3.0 ignores the siblings of a `$ref`. It becomes the type
-  itself with the field's description. An `allOf` with more than one member
+  itself. An `allOf` with more than one member
   stays as it is.
+- The `description` keyword is left out. It is the backend's API documentation,
+  in one language, and forms would show it as help text. It stays in
+  `types.gen.ts`, as comments.
 
 ## Coming from 0.1.x
 
