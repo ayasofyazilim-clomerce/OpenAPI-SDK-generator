@@ -76,7 +76,7 @@ actions folder. Other files in the actions folder stay.
 export async function getApiIdentityRoles(
   input?: ActionInput<GetApiIdentityRolesData>
 ) {
-  return call(sdk.getApiIdentityRoles<false>, input);
+  return call(sdk.getApiIdentityRoles<false>, input, ["filter", "maxResultCount"]);
 }
 ```
 
@@ -85,7 +85,9 @@ with the session, turns errors into an answer and writes the log.
 
 **The arguments of a server action come from the browser.** `call` must pass on
 only `body`, `path` and `query`. Otherwise a caller can set `baseUrl` and have
-the user's token sent to another host.
+the user's token sent to another host. Of `query`, it must pass on only the names
+in the third argument, the parameters that the endpoint documents: a page hands
+over everything that is in the address bar.
 
 The tags that every ABP service repeats (`AbpApiDefinition`,
 `AbpApplicationConfiguration`, `AbpApplicationLocalization`) get no actions.

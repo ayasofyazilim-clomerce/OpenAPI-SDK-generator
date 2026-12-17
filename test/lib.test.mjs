@@ -31,6 +31,11 @@ test("query names become camelCase, other parameters and the input stay", () => 
   assert.deepEqual(spec, before);
 });
 
+test("a shared parameter stops the run, because its name would not change", () => {
+  const spec = { paths: { "/a": { get: { parameters: [{ $ref: "#/components/parameters/Filter" }] } } } };
+  assert.throws(() => camelCaseQueryNames(spec), /shared parameters are not supported/);
+});
+
 test("the product's namespace leaves names and references", () => {
   const spec = {
     paths: { "/x": { get: { schema: { $ref: "#/components/schemas/Acme.Shop.A.UserDto" } } } },
@@ -88,7 +93,17 @@ test("tag file names", () => {
 test("functions are grouped by tag, and skipped tags are left out", () => {
   const spec = {
     paths: {
-      "/a": { get: { tags: ["One"] }, post: { tags: ["Two"] } },
+      "/a": {
+        parameters: [{ name: "shared", in: "query" }],
+        get: {
+          tags: ["One"],
+          parameters: [
+            { name: "filter", in: "query" },
+            { name: "X-Trace", in: "header" },
+          ],
+        },
+        post: { tags: ["Two"] },
+      },
       "/b": { get: { tags: ["One"] } },
     },
   };
@@ -96,6 +111,7 @@ test("functions are grouped by tag, and skipped tags are left out", () => {
   const functions = [fn("a", "get", "/a"), fn("b", "post", "/a"), fn("c", "get", "/b")];
   const groups = groupByTag(functions, spec, ["Two"]);
   assert.deepEqual([...groups].map(([tag, fns]) => [tag, fns.map((f) => f.name)]), [["one", ["a", "c"]]]);
+  assert.deepEqual(groups.get("one").map((f) => f.queryNames), [["shared", "filter"], []]);
   assert.throws(() => groupByTag([fn("d", "put", "/a")], spec), /d \(put \/a\) is not in the spec/);
 });
 

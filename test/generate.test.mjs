@@ -61,9 +61,10 @@ test("an action passes its input to the runtime", () => {
   assert.ok(source.startsWith(`"use server";\n`));
   assert.match(
     source,
-    /export async function deleteApiMiniRolesById\(\n  input: ActionInput<DeleteApiMiniRolesByIdData>\n\) \{\n  return call\(sdk\.deleteApiMiniRolesById<false>, input\);\n\}/,
+    /export async function deleteApiMiniRolesById\(\n  input: ActionInput<DeleteApiMiniRolesByIdData>\n\) \{\n  return call\(sdk\.deleteApiMiniRolesById<false>, input, \[\]\);\n\}/,
   );
   assert.match(source, /input\?: ActionInput<GetApiMiniRolesData>/);
+  assert.ok(source.includes(`sdk.getApiMiniRoles<false>, input, ["filter","maxResultCount"])`));
 });
 
 test("types have the short names and camelCase query names", () => {
@@ -104,9 +105,12 @@ type Result = { data?: unknown; error?: unknown };
 type DataOf<R> = R extends { error: undefined; data: infer D } ? D : never;
 export async function call<I extends object, R extends Result>(
   fn: (options: I & { client: Client }) => Promise<R>,
-  input?: ActionInput<I>,
+  input: ActionInput<I> | undefined,
+  queryNames: readonly string[],
 ): Promise<DataOf<R> | undefined> {
-  const result = await fn({ ...input, client: createClient() } as I & { client: Client });
+  const values = (input as { query?: Record<string, unknown> } | undefined)?.query ?? {};
+  const query = Object.fromEntries(queryNames.map((name) => [name, values[name]]));
+  const result = await fn({ ...input, query, client: createClient() } as unknown as I & { client: Client });
   return result.data as DataOf<R> | undefined;
 }
 `,
