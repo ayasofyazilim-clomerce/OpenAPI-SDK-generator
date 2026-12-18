@@ -104,6 +104,11 @@ test("schemas are flat and cycles are valid stubs", () => {
     type: "integer",
     format: "int32",
   });
+  assert.deepEqual(schemas.$MiniService_RoleCreateDto.properties.weight, {
+    maximum: 100,
+    exclusiveMinimum: 0,
+    type: "number",
+  });
   assert.deepEqual(schemas.$MiniService_NodeDto.properties, {
     children: { type: "array", items: { type: "object" } },
     parent: { type: "object" },

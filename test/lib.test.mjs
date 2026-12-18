@@ -2,7 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { groupByTag, parseSdkFunctions, tagFileName } from "../lib/actions.mjs";
 import { rewriteBundleImports } from "../lib/client-bundle.mjs";
-import { cutCycles, renderSchemasFile, schemaConstName, withoutDescriptions } from "../lib/schemas.mjs";
+import {
+  cutCycles,
+  exclusiveBoundsAsNumbers,
+  renderSchemasFile,
+  schemaConstName,
+  withoutDescriptions,
+} from "../lib/schemas.mjs";
 import { camelCaseQueryNames, stripNamespace } from "../lib/spec.mjs";
 
 test("query names become camelCase, other parameters and the input stay", () => {
@@ -98,6 +104,77 @@ test("the documentation is removed, a field named description is not", () => {
 test("schemas are rendered as constants and flattened", () => {
   const source = renderSchemasFile({ "A.B": { allOf: [{ type: "string" }], description: "x", nullable: true } });
   assert.match(source, /export const \$A_B = \{\n  "type": "string",\n  "nullable": true\n\} as const;/);
+});
+
+test("an exclusive bound takes the value of its inclusive one", () => {
+  assert.deepEqual(
+    exclusiveBoundsAsNumbers({
+      type: "number",
+      minimum: 0,
+      exclusiveMinimum: true,
+      maximum: 100,
+      exclusiveMaximum: true,
+    }),
+    { type: "number", exclusiveMinimum: 0, exclusiveMaximum: 100 },
+  );
+});
+
+test("an exclusive bound that is false, or has no value, is dropped", () => {
+  assert.deepEqual(
+    exclusiveBoundsAsNumbers({ type: "number", minimum: 1, exclusiveMinimum: false, exclusiveMaximum: true }),
+    { type: "number", minimum: 1 },
+  );
+});
+
+test("a numeric exclusive bound stays", () => {
+  const schema = { type: "number", minimum: 0, exclusiveMinimum: 1, exclusiveMaximum: 9 };
+  assert.deepEqual(exclusiveBoundsAsNumbers(schema), schema);
+});
+
+test("bounds are written as numbers in properties, items and allOf members", () => {
+  const bound = { type: "integer", minimum: 0, exclusiveMinimum: true };
+  assert.deepEqual(
+    exclusiveBoundsAsNumbers({
+      type: "object",
+      properties: { size: bound, sizes: { type: "array", items: bound } },
+      allOf: [bound, { type: "integer" }],
+    }),
+    {
+      type: "object",
+      properties: {
+        size: { type: "integer", exclusiveMinimum: 0 },
+        sizes: { type: "array", items: { type: "integer", exclusiveMinimum: 0 } },
+      },
+      allOf: [{ type: "integer", exclusiveMinimum: 0 }, { type: "integer" }],
+    },
+  );
+});
+
+test("property names, data and extensions keep their bound keywords", () => {
+  const data = { minimum: 0, exclusiveMinimum: true };
+  const schema = {
+    type: "object",
+    properties: {
+      minimum: { type: "number" },
+      exclusiveMinimum: { type: "boolean" },
+      range: { type: "object", default: data, example: data, enum: [data], "x-range": data },
+    },
+  };
+  assert.deepEqual(exclusiveBoundsAsNumbers(schema), schema);
+});
+
+test("the bounds' input is not changed", () => {
+  const schema = { properties: { size: { minimum: 0, exclusiveMinimum: true } } };
+  const before = structuredClone(schema);
+  exclusiveBoundsAsNumbers(schema);
+  assert.deepEqual(schema, before);
+});
+
+test("a wrapper's exclusive bound applies to the minimum of the type it wraps", () => {
+  const source = renderSchemasFile({
+    "A.B": { allOf: [{ type: "number", minimum: 0 }], exclusiveMinimum: true, description: "x" },
+  });
+  assert.match(source, /export const \$A_B = \{\n  "type": "number",\n  "exclusiveMinimum": 0\n\} as const;/);
 });
 
 test("an SDK function that is not recognised stops the run", () => {
