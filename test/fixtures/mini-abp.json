@@ -73,6 +73,13 @@
         "type": "object",
         "properties": {
           "name": { "type": "string" },
+          "weight": {
+            "maximum": 100,
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "type": "number",
+            "description": "Greater than 0 and at most 100."
+          },
           "kind": {
             "allOf": [{ "$ref": "#/components/schemas/Acme.Shop.MiniService.RoleKind" }],
             "description": "The kind of the role."

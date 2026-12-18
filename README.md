@@ -114,6 +114,11 @@ Forms and grids read `properties` directly, so references are resolved.
   because OpenAPI 3.0 ignores the siblings of a `$ref`. It becomes the type
   itself. An `allOf` with more than one member
   stays as it is.
+- Exclusive bounds are written as JSON Schema writes them, because form
+  validators reject the booleans of OpenAPI 3.0. `minimum: 0` with
+  `exclusiveMinimum: true` becomes `exclusiveMinimum: 0`. A `false`, or a
+  `true` without a `minimum`, sets no bound and is left out. The same goes for
+  `exclusiveMaximum` and `maximum`.
 - The `description` keyword is left out. It is the backend's API documentation,
   in one language, and forms would show it as help text. It stays in
   `types.gen.ts`, as comments.
