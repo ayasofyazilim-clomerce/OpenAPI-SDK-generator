@@ -84,6 +84,14 @@ test("an action passes its input to the runtime", () => {
   assert.ok(source.includes(`sdk.getApiMiniRoles<false>, input, {"service":"MiniService","query":["filter","maxResultCount"]})`));
 });
 
+// hey-api prints the options of an anonymous GET without a body on one line.
+test("an anonymous GET without a body gets an action", () => {
+  assert.match(
+    read("project", "MiniService", "role.gen.ts"),
+    /export async function getApiMiniRolesCount\(\n  input\?: ActionInput<GetApiMiniRolesCountData>\n\)/,
+  );
+});
+
 test("types have the short names and camelCase query names", () => {
   const types = read("api", "MiniService", "types.gen.ts");
   assert.match(types, /export type MiniService_RoleCreateDto = /);

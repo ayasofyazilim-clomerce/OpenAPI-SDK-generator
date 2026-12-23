@@ -181,6 +181,16 @@ test("an SDK function that is not recognised stops the run", () => {
   assert.throws(() => parseSdkFunctions("export const x = 1;\n"), /recognised 0 of 1/);
 });
 
+test("the error names the functions that were not recognised", () => {
+  const sdk = `export const getRoles = <ThrowOnError extends boolean = false>(options?: Options<GetRolesData, ThrowOnError>) => (options?.client ?? client).get<GetRolesResponses, unknown, ThrowOnError>({ url: '/api/roles', ...options });
+export const getFirst = 1;
+export const getSecond = 2;
+`;
+  assert.throws(() => parseSdkFunctions(sdk), {
+    message: "sdk-generator: recognised 1 of 3 SDK functions in sdk.gen.ts. Not recognised: getFirst, getSecond.",
+  });
+});
+
 test("tag file names", () => {
   assert.equal(tagFileName("ClaimType"), "claim-type");
   assert.equal(tagFileName("Gdpr Custom"), "gdpr-custom");
