@@ -29,6 +29,13 @@
         "responses": { "200": { "description": "OK" } }
       }
     },
+    "/api/mini/roles/count": {
+      "get": {
+        "tags": ["Role"],
+        "security": [],
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
     "/api/mini/roles/{id}": {
       "delete": {
         "tags": ["Role"],
