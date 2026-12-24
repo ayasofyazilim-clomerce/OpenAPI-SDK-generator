@@ -1,6 +1,6 @@
 {
   "name": "@ayasofyazilim-clomerce/sdk-generator",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "OpenAPI SDK Generator",
   "publishConfig": {
     "registry": "https://npm.pkg.github.com"
